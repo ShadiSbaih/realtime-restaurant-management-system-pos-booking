@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, signal, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, computed, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { MenuService } from '../../core/services/menu.service';
 import { MenuItem, Category } from '../../core/models/menu.model';
 import { FileUploadService } from '../../core/services/file-upload.service';
@@ -286,7 +288,7 @@ import { AiStudioModalComponent } from './components/ai-studio-modal/ai-studio-m
   styles: [],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class MenuCategoriesComponent implements OnInit {
+export class MenuCategoriesComponent implements OnInit, OnDestroy {
   menuItems = signal<MenuItem[]>([]);
   categories = signal<Category[]>([]);
   selectedCategory = signal<string | null>(null);
@@ -294,6 +296,8 @@ export class MenuCategoriesComponent implements OnInit {
   totalPages = signal(1);
   isLoading = false;
   searchQuery = '';
+  private searchSubject = new Subject<string>();
+  private searchSubscription?: Subscription;
   unavailableCount = computed(() => this.menuItems().filter(i => !i.isAvailable).length);
 
   newCategoryName = '';
@@ -321,6 +325,14 @@ export class MenuCategoriesComponent implements OnInit {
     private wsService: WebsocketService,
     private aiService: AiService
   ) {
+    this.searchSubscription = this.searchSubject.pipe(
+      debounceTime(300),
+      distinctUntilChanged()
+    ).subscribe(() => {
+      this.currentPage.set(1);
+      this.loadItems();
+    });
+
     effect(() => {
       const event = this.wsService.aiActionEvent();
       if (!event) return;
@@ -348,6 +360,10 @@ export class MenuCategoriesComponent implements OnInit {
     this.menuService.getCategories().subscribe(c => this.categories.set(c));
   }
 
+  ngOnDestroy() {
+    this.searchSubscription?.unsubscribe();
+  }
+
   loadItems() {
     this.isLoading = true;
     this.menuService.getMenuItems(this.currentPage(), 20, this.selectedCategory() || undefined, this.searchQuery || undefined).subscribe(res => {
@@ -359,7 +375,9 @@ export class MenuCategoriesComponent implements OnInit {
 
   filteredItems = computed(() => this.menuItems());
 
-  onSearch() { this.currentPage.set(1); this.loadItems(); }
+  onSearch() {
+    this.searchSubject.next(this.searchQuery);
+  }
 
   changePage(d: number) {
     const np = this.currentPage() + d;

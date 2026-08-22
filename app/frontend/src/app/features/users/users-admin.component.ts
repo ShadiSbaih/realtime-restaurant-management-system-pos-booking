@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, signal, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { UserService } from '../../core/services/user.service';
 import { User, Role } from '../../core/models/user.model';
 import { LucideAngularModule, Users, UserCheck, Shield, Ban, Download, User as UserIcon, MoreHorizontal, Trash2, Mail, Filter, FileDown } from 'lucide-angular';
@@ -65,7 +67,8 @@ import { LucideAngularModule, Users, UserCheck, Shield, Ban, Download, User as U
         <div class="relative flex-1 w-full">
           <lucide-icon name="users" class="size-4 absolute left-1 top-1/2 -translate-y-1/2 text-mute pointer-events-none"></lucide-icon>
           <input type="text" placeholder="Search users..."
-            [(ngModel)]="searchQuery"
+            [(ngModel)]="searchInputValue"
+            (ngModelChange)="onSearchInput($event)"
             class="w-full pl-[36px] h-[40px] rounded-md border border-hairline bg-canvas text-body-sm text-ink focus:outline-none focus:border-[#333] transition-colors" />
         </div>
         <!-- Role pills -->
@@ -171,7 +174,7 @@ import { LucideAngularModule, Users, UserCheck, Shield, Ban, Download, User as U
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class UsersAdminComponent implements OnInit {
+export class UsersAdminComponent implements OnInit, OnDestroy {
   users = signal<User[]>([]);
   isLoading = signal(true);
 
@@ -184,6 +187,10 @@ export class UsersAdminComponent implements OnInit {
     { label: 'Customer', value: 'CUSTOMER' },
   ];
 
+  searchInputValue = '';
+  private searchSubject = new Subject<string>();
+  private searchSubscription?: Subscription;
+
   _searchQuery = signal('');
   get searchQuery() { return this._searchQuery(); }
   set searchQuery(v: string) { this._searchQuery.set(v); }
@@ -194,7 +201,21 @@ export class UsersAdminComponent implements OnInit {
 
   constructor(private userService: UserService) {}
 
-  ngOnInit() { this.fetchUsers(); }
+  ngOnInit() {
+    this.searchSubscription = this.searchSubject.pipe(
+      debounceTime(300),
+      distinctUntilChanged()
+    ).subscribe(v => this._searchQuery.set(v));
+    this.fetchUsers();
+  }
+
+  onSearchInput(val: string) {
+    this.searchSubject.next(val);
+  }
+
+  ngOnDestroy() {
+    this.searchSubscription?.unsubscribe();
+  }
 
   fetchUsers() {
     this.isLoading.set(true);

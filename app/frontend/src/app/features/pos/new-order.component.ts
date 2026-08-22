@@ -9,7 +9,7 @@ import { Table, TableStatus } from '../../core/models/table.model';
 import { OrderType, PaymentMethod } from '../../core/models/order.model';
 import { MockCheckoutComponent } from '../payment/mock-checkout.component';
 import { LucideAngularModule, Search, Plus, Minus, Trash2, CreditCard, ChevronLeft, ChevronRight, X, ShoppingBag, Utensils, DollarSign, Check, AlertCircle, Sparkles, Layers, Coffee, ArrowRight } from 'lucide-angular';
-import { debounceTime, Subject } from 'rxjs';
+import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 
 @Component({
   selector: 'app-new-order',
@@ -383,7 +383,7 @@ export class NewOrderComponent implements OnInit {
     private orderService: OrderService,
     private tableService: TableService
   ) {
-    this.searchSubject.pipe(debounceTime(300)).subscribe(q => this.loadMenu(q));
+    this.searchSubject.pipe(debounceTime(300), distinctUntilChanged()).subscribe(q => this.loadMenu(q));
   }
 
   ngOnInit() {

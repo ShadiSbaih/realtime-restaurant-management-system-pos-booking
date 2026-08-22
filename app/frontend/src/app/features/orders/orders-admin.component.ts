@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, signal, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { OrderService } from '../../core/services/order.service';
 import { Order, OrderStatus, OrderType } from '../../core/models/order.model';
 
@@ -63,7 +65,8 @@ import { Order, OrderStatus, OrderType } from '../../core/models/order.model';
         
         <div class="relative w-full md:w-72">
           <input type="text" placeholder="Search orders..."
-            [(ngModel)]="searchQuery"
+            [(ngModel)]="searchInputValue"
+            (ngModelChange)="onSearchInput($event)"
             class="w-full h-[40px] px-md rounded-md border border-hairline bg-canvas text-body-sm text-ink focus:outline-none focus:border-[#333] transition-colors shadow-sm" />
         </div>
       </div>
@@ -98,7 +101,7 @@ import { Order, OrderStatus, OrderType } from '../../core/models/order.model';
                 <div class="flex items-center gap-xs mt-1">
                   <span class="text-body-sm font-medium text-ink">{{ order.customerName || 'Guest' }}</span>
                   <span class="text-caption text-mute">·</span>
-                  <span class="text-caption text-mute">{{ getFormattedTime(order.createdAt) }}</span>
+                  <span class="text-[#888] font-bold text-caption">{{ getFormattedTime(order.createdAt) }}</span>
                 </div>
               </div>
               <div class="flex flex-col items-end gap-xs">
@@ -176,7 +179,7 @@ import { Order, OrderStatus, OrderType } from '../../core/models/order.model';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class OrdersAdminComponent implements OnInit {
+export class OrdersAdminComponent implements OnInit, OnDestroy {
   orders = signal<Order[]>([]);
   isLoading = signal(true);
 
@@ -189,6 +192,10 @@ export class OrdersAdminComponent implements OnInit {
     { label: 'Cancelled', value: 'CANCELLED' }
   ];
 
+  searchInputValue = '';
+  private searchSubject = new Subject<string>();
+  private searchSubscription?: Subscription;
+
   _searchQuery = signal('');
   get searchQuery() { return this._searchQuery(); }
   set searchQuery(v: string) { this._searchQuery.set(v); }
@@ -200,7 +207,19 @@ export class OrdersAdminComponent implements OnInit {
   constructor(private orderService: OrderService) {}
 
   ngOnInit() {
+    this.searchSubscription = this.searchSubject.pipe(
+      debounceTime(300),
+      distinctUntilChanged()
+    ).subscribe(v => this._searchQuery.set(v));
     this.fetchOrders();
+  }
+
+  onSearchInput(val: string) {
+    this.searchSubject.next(val);
+  }
+
+  ngOnDestroy() {
+    this.searchSubscription?.unsubscribe();
   }
 
   fetchOrders() {
@@ -245,6 +264,7 @@ export class OrdersAdminComponent implements OnInit {
   }
 
   resetFilters() {
+    this.searchInputValue = '';
     this.searchQuery = '';
     this.selectedStatus = 'ALL';
   }

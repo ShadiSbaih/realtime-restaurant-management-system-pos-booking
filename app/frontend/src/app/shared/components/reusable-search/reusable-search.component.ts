@@ -1,7 +1,9 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Search } from 'lucide-angular';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
 @Component({
   selector: 'app-reusable-search',
@@ -22,15 +24,32 @@ import { LucideAngularModule, Search } from 'lucide-angular';
     </div>
   `
 })
-export class ReusableSearchComponent {
+export class ReusableSearchComponent implements OnInit, OnDestroy {
   @Input() search: string = '';
   @Input() title: string = 'Item';
   @Input() className: string = '';
+  @Input() debounceMs: number = 300;
   @Output() searchChange = new EventEmitter<string>();
+
+  private searchSubject = new Subject<string>();
+  private subscription?: Subscription;
 
   readonly Search = Search;
 
+  ngOnInit() {
+    this.subscription = this.searchSubject.pipe(
+      debounceTime(this.debounceMs),
+      distinctUntilChanged()
+    ).subscribe(val => {
+      this.searchChange.emit(val);
+    });
+  }
+
   onSearchChange(val: string) {
-    this.searchChange.emit(val);
+    this.searchSubject.next(val);
+  }
+
+  ngOnDestroy() {
+    this.subscription?.unsubscribe();
   }
 }
